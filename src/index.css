@@ -1,0 +1,141 @@
+@import "tailwindcss";
+
+@theme {
+  --color-background: #fbfafc;
+  --color-foreground: #3b3542;
+
+  --color-card: #ffffff;
+  --color-card-foreground: #3b3542;
+
+  --color-popover: #ffffff;
+  --color-popover-foreground: #3b3542;
+
+  --color-muted: #f4f1f6;
+  --color-muted-foreground: #847b8c;
+
+  --color-primary: #8f7bb5;
+  --color-primary-foreground: #ffffff;
+
+  --color-accent: #f1ecf8;
+  --color-accent-foreground: #6f5f96;
+
+  --color-border: #ded8e3;
+  --color-input: #d8d2de;
+
+  --color-destructive: #b86b72;
+
+  --color-income: #6f927b;
+  --color-income-soft: #edf4ef;
+
+  --color-warning: #b78a57;
+  --color-warning-soft: #faf2e8;
+
+  --color-chart-1: #8f7bb5;
+  --color-chart-2: #b49bc8;
+  --color-chart-3: #7f9f8a;
+  --color-chart-4: #d3a878;
+  --color-chart-5: #b97880;
+  --color-chart-6: #718da8;
+
+  --radius-lg: 1rem;
+  --radius-xl: 1.25rem;
+  --radius-2xl: 1.5rem;
+  --radius-3xl: 1.75rem;
+}
+
+html {
+  background: var(--color-background);
+  min-height: 100%;
+  overscroll-behavior-y: none;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  background: var(--color-background);
+  color: var(--color-foreground);
+  font-family:"Outfit", sans-serif;
+  min-height: 100%;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+}
+
+button,
+a,
+input,
+select {
+  touch-action: manipulation;
+}
+
+/* DuoDuoQian popup surfaces */
+
+[data-slot="select-content"],
+[data-slot="dropdown-menu-content"] {
+  background: #ffffff;
+  color: #2f2f35;
+  border: 1px solid #e8e4ec;
+  box-shadow:
+    0 10px 30px rgb(47 47 53 / 0.08),
+    0 2px 8px rgb(47 47 53 / 0.05);
+}
+
+[data-slot="select-item"],
+[data-slot="dropdown-menu-item"],
+[data-slot="dropdown-menu-checkbox-item"] {
+  color: #2f2f35;
+}
+
+/* DuoDuoQian form fields */
+
+[data-slot="input"],
+[data-slot="select-trigger"] {
+  background: #ffffff;
+  color: #2f2f35;
+  border-color: #d9d4df;
+}
+
+[data-slot="input"]::placeholder {
+  color: #9b96a2;
+}
+
+[data-slot="input"]:focus,
+[data-slot="select-trigger"]:focus {
+  border-color: #8f7bb5;
+  box-shadow: 0 0 0 3px rgb(143 123 181 / 0.12);
+}
+
+:root {
+  --foreground: #3b3542;
+  --muted-foreground: #7f7788;
+
+  --card-foreground: #3b3542;
+
+  --primary: #8f7bb5;
+  --primary-foreground: #ffffff;
+
+  --accent: #f3eef9;
+}
+
+:root[data-accent="sage"] {
+  --color-primary: #708f7b;
+  --color-accent: #edf4ef;
+  --color-accent-foreground: #526f5c;
+  --color-chart-1: #708f7b;
+  --color-chart-2: #96ad9d;
+  --color-chart-3: #b2c3aa;
+  --color-chart-4: #d3a878;
+  --color-chart-5: #9b7e92;
+  --color-chart-6: #718da8;
+}
+
+:root[data-accent="rose"] {
+  --color-primary: #a97882;
+  --color-accent: #f8edef;
+  --color-accent-foreground: #845d65;
+  --color-chart-1: #a97882;
+  --color-chart-2: #c09199;
+  --color-chart-3: #d3a8ae;
+  --color-chart-4: #d3a878;
+  --color-chart-5: #8f7bb5;
+  --color-chart-6: #7f9f8a;
+}

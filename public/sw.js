@@ -1,0 +1,80 @@
+const CACHE_NAME = "duoduoqian-v1"
+const APP_SHELL = ["/", "/index.html", "/manifest.webmanifest", "/favicon.svg"]
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)))
+  self.skipWaiting()
+})
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches.keys().then((keys) => Promise.all(
+      keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))
+    ))
+  )
+  self.clients.claim()
+})
+
+self.addEventListener("fetch", (event) => {
+  const request = event.request
+  const url = new URL(request.url)
+
+  if (request.method !== "GET" || url.origin !== self.location.origin) return
+
+  if (request.mode === "navigate") {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          const copy = response.clone()
+          caches.open(CACHE_NAME).then((cache) => cache.put("/index.html", copy))
+          return response
+        })
+        .catch(() => caches.match("/index.html"))
+    )
+    return
+  }
+
+  event.respondWith(
+    caches.match(request).then((cached) => cached || fetch(request).then((response) => {
+      if (response.ok) {
+        const copy = response.clone()
+        caches.open(CACHE_NAME).then((cache) => cache.put(request, copy))
+      }
+      return response
+    }))
+  )
+})
+
+self.addEventListener("push", (event) => {
+  let payload = {}
+  try {
+    payload = event.data ? event.data.json() : {}
+  } catch {
+    payload = { title: "DuoDuoQian", body: event.data?.text() }
+  }
+
+  const notification = payload.notification || payload.web_push?.notification || payload
+  event.waitUntil(self.registration.showNotification(notification.title || "DuoDuoQian", {
+    body: notification.body || "You have a new finance reminder.",
+    icon: "/favicon.svg",
+    badge: "/favicon.svg",
+    tag: notification.tag || payload.tag || "duoduoqian-reminder",
+    data: { path: notification.navigate || payload.path || "/" },
+  }))
+})
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close()
+  const path = event.notification.data?.path || "/"
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
+      for (const client of clients) {
+        if (new URL(client.url).origin === self.location.origin) {
+          client.navigate(path)
+          return client.focus()
+        }
+      }
+      return self.clients.openWindow(path)
+    })
+  )
+})

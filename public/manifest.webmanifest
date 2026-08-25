@@ -1,0 +1,21 @@
+{
+  "name": "DuoDuoQian Personal Finance",
+  "short_name": "DuoDuoQian",
+  "description": "A clear, friendly personal finance tracker for monthly cash flow, bills, and savings.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#fbfafc",
+  "theme_color": "#8f7bb5",
+  "categories": ["finance", "productivity"],
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

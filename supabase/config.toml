@@ -1,0 +1,4 @@
+project_id = "duoduoqian"
+
+[functions.send-finance-reminders]
+verify_jwt = false
