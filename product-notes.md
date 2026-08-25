@@ -174,6 +174,19 @@ For example, an automatically created salary transaction of RM3,500 can
 be edited to RM3,650 for that month without changing its recurring
 template.
 
+### 5.4 Transaction date filtering
+
+The Transactions screen defaults to the current calendar month. Its
+income and expense totals and transaction history use the selected date
+range.
+
+The Transactions screen uses a compact period control that displays the
+active month. Opening it shows a twelve-month picker with year
+navigation. A separate date-range icon opens the inclusive custom start
+and end date fields without permanently taking up page space. Either
+option can be combined with search/type/category filters and reset to
+the current month.
+
 ------------------------------------------------------------------------
 
 ## 5. Recurring Transactions
@@ -1069,6 +1082,9 @@ CSV export also provides a manual backup mechanism for transaction data.
 -   [x] Monthly Spending Trend uses a vertical stacked bar chart.
 -   [x] Monthly Spending Trend supports multi-select category filtering
     plus an All Categories option.
+-   [x] Hovering a stacked Spending Trend segment shows only that
+    segment's category and amount rather than every category in the
+    month.
 
 ### Transactions and categories
 
@@ -1077,7 +1093,10 @@ CSV export also provides a manual backup mechanism for transaction data.
     Transactions.
 -   [x] Existing transactions can be edited and deleted.
 -   [x] Transactions are grouped by date and can be searched/filtered by
-    type and category.
+    type, category, and date range.
+-   [x] Transactions default to the current calendar month and provide
+    a compact month picker plus an inclusive custom date-range dialog
+    with a current-month reset.
 -   [x] Category filters support multi-select where useful.
 -   [x] Categories can be Active or Inactive.
 -   [x] Inactive categories remain attached to historical transactions
@@ -1250,6 +1269,9 @@ implementation is underway.
 -   [x] Search by description, category, or amount.
 -   [x] Filter by All / Expenses / Income.
 -   [x] Multi-select category filtering implemented.
+-   [x] The list and income/expense totals default to the current month
+    and respond to a selected whole month or custom inclusive date
+    range.
 -   [x] Transactions are grouped by date and recurring-generated records
     show an indicator.
 -   [x] Description is the primary row label when present; category is

@@ -2,7 +2,12 @@ import { useEffect, useMemo, useState } from "react"
 import {
   ArrowDownRight,
   ArrowUpRight,
+  CalendarDays,
+  CalendarRange,
   Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Plus,
   Search,
   SlidersHorizontal,
@@ -27,8 +32,97 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 
 type TypeFilter = "all" | "expense" | "income"
+type DateFilterMode = "month" | "range"
+
+const MONTH_NAMES = Array.from({ length: 12 }, (_, monthIndex) =>
+  new Intl.DateTimeFormat("en-MY", { month: "short" }).format(
+    new Date(2020, monthIndex, 1)
+  )
+)
+
+function localDateString(date: Date) {
+  return [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, "0"),
+    String(date.getDate()).padStart(2, "0"),
+  ].join("-")
+}
+
+function currentMonthRange() {
+  const today = new Date()
+
+  return {
+    start: localDateString(
+      new Date(today.getFullYear(), today.getMonth(), 1)
+    ),
+    end: localDateString(
+      new Date(today.getFullYear(), today.getMonth() + 1, 0)
+    ),
+  }
+}
+
+function selectedMonthRange(month: string) {
+  const [yearValue, monthValue] = month.split("-")
+  const year = Number(yearValue)
+  const monthNumber = Number(monthValue)
+
+  if (
+    !Number.isInteger(year) ||
+    !Number.isInteger(monthNumber) ||
+    monthNumber < 1 ||
+    monthNumber > 12
+  ) {
+    return { start: "", end: "" }
+  }
+
+  return {
+    start: `${yearValue}-${monthValue}-01`,
+    end: localDateString(new Date(year, monthNumber, 0)),
+  }
+}
+
+function formatSelectedMonth(month: string) {
+  const range = selectedMonthRange(month)
+
+  if (!range.start) {
+    return "Choose month"
+  }
+
+  return new Intl.DateTimeFormat("en-MY", {
+    month: "long",
+    year: "numeric",
+  }).format(new Date(`${range.start}T00:00:00`))
+}
+
+function formatDateRange(start: string, end: string) {
+  if (!start || !end || start > end) {
+    return "Choose dates"
+  }
+
+  const startDate = new Date(`${start}T00:00:00`)
+  const endDate = new Date(`${end}T00:00:00`)
+  const sameMonth = start.slice(0, 7) === end.slice(0, 7)
+
+  if (sameMonth) {
+    const monthAndYear = new Intl.DateTimeFormat("en-MY", {
+      month: "short",
+      year: "numeric",
+    }).format(startDate)
+
+    return `${startDate.getDate()}–${endDate.getDate()} ${monthAndYear}`
+  }
+
+  const formatter = new Intl.DateTimeFormat("en-MY", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  })
+
+  return `${formatter.format(startDate)} – ${formatter.format(endDate)}`
+}
 
 function formatDateHeading(date: string) {
   const parsed = new Date(`${date}T00:00:00`)
@@ -61,6 +155,37 @@ export default function Transactions() {
   const [loading, setLoading] = useState(true)
 
   const [search, setSearch] = useState("")
+
+  const [dateFilterMode, setDateFilterMode] =
+    useState<DateFilterMode>("month")
+
+  const [selectedMonth, setSelectedMonth] = useState(
+    () => currentMonthRange().start.slice(0, 7)
+  )
+
+  const [startDate, setStartDate] = useState(
+    () => currentMonthRange().start
+  )
+
+  const [endDate, setEndDate] = useState(
+    () => currentMonthRange().end
+  )
+
+  const [monthPickerOpen, setMonthPickerOpen] = useState(false)
+
+  const [monthPickerYear, setMonthPickerYear] = useState(
+    () => Number(currentMonthRange().start.slice(0, 4))
+  )
+
+  const [rangeDialogOpen, setRangeDialogOpen] = useState(false)
+
+  const [draftStartDate, setDraftStartDate] = useState(
+    () => currentMonthRange().start
+  )
+
+  const [draftEndDate, setDraftEndDate] = useState(
+    () => currentMonthRange().end
+  )
 
   const [typeFilter, setTypeFilter] =
     useState<TypeFilter>("all")
@@ -157,10 +282,26 @@ export default function Transactions() {
     )
   }, [categories, typeFilter])
 
+  const dateRangeValid = Boolean(
+    startDate && endDate && startDate <= endDate
+  )
+
+  const dateRangeTransactions = useMemo(() => {
+    if (!dateRangeValid) {
+      return []
+    }
+
+    return transactions.filter(
+      (transaction) =>
+        transaction.transaction_date >= startDate &&
+        transaction.transaction_date <= endDate
+    )
+  }, [dateRangeValid, endDate, startDate, transactions])
+
   const filteredTransactions = useMemo(() => {
     const query = search.trim().toLowerCase()
 
-    return transactions.filter((transaction) => {
+    return dateRangeTransactions.filter((transaction) => {
       if (
         typeFilter !== "all" &&
         transaction.transaction_type !== typeFilter
@@ -192,7 +333,7 @@ export default function Transactions() {
       )
     })
   }, [
-    transactions,
+    dateRangeTransactions,
     search,
     typeFilter,
     selectedCategoryIds,
@@ -215,7 +356,7 @@ export default function Transactions() {
   }, [filteredTransactions])
 
   const income = useMemo(() => {
-    return transactions
+    return dateRangeTransactions
       .filter(
         (transaction) =>
           transaction.transaction_type === "income"
@@ -225,10 +366,10 @@ export default function Transactions() {
           sum + Number(transaction.amount),
         0
       )
-  }, [transactions])
+  }, [dateRangeTransactions])
 
   const expenses = useMemo(() => {
-    return transactions
+    return dateRangeTransactions
       .filter(
         (transaction) =>
           transaction.transaction_type === "expense"
@@ -238,7 +379,7 @@ export default function Transactions() {
           sum + Number(transaction.amount),
         0
       )
-  }, [transactions])
+  }, [dateRangeTransactions])
 
   function handleAdd() {
     setEditingTransaction(null)
@@ -298,8 +439,64 @@ export default function Transactions() {
     setCategoryFilterOpen(false)
   }
 
+  function resetToCurrentMonth() {
+    const range = currentMonthRange()
+    setDateFilterMode("month")
+    setSelectedMonth(range.start.slice(0, 7))
+    setStartDate(range.start)
+    setEndDate(range.end)
+  }
+
+  function changeSelectedMonth(month: string) {
+    const range = selectedMonthRange(month)
+    setDateFilterMode("month")
+    setSelectedMonth(month)
+    setStartDate(range.start)
+    setEndDate(range.end)
+    setMonthPickerOpen(false)
+  }
+
+  function openMonthPicker() {
+    setMonthPickerYear(Number(selectedMonth.slice(0, 4)))
+    setMonthPickerOpen(true)
+  }
+
+  function openDateRangeDialog() {
+    setDraftStartDate(startDate)
+    setDraftEndDate(endDate)
+    setRangeDialogOpen(true)
+  }
+
+  function applyDateRange() {
+    if (
+      !draftStartDate ||
+      !draftEndDate ||
+      draftStartDate > draftEndDate
+    ) {
+      return
+    }
+
+    setDateFilterMode("range")
+    setStartDate(draftStartDate)
+    setEndDate(draftEndDate)
+    setRangeDialogOpen(false)
+  }
+
   const categoryFilterActive =
     selectedCategoryIds.length > 0
+
+  const currentRange = currentMonthRange()
+  const showingCurrentMonth =
+    startDate === currentRange.start && endDate === currentRange.end
+  const draftDateRangeValid = Boolean(
+    draftStartDate &&
+      draftEndDate &&
+      draftStartDate <= draftEndDate
+  )
+  const periodLabel =
+    dateFilterMode === "month"
+      ? formatSelectedMonth(selectedMonth)
+      : formatDateRange(startDate, endDate)
 
   return (
     <div className="space-y-6">
@@ -469,6 +666,33 @@ export default function Transactions() {
               </div>
             )}
           </div>
+
+          <div className="ml-auto flex items-center gap-1">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="rounded-full"
+              aria-label={`Selected period: ${periodLabel}. Choose month.`}
+              onClick={openMonthPicker}
+            >
+              <CalendarDays className="mr-1 size-3.5" />
+              {periodLabel}
+              <ChevronDown className="ml-1 size-3.5" />
+            </Button>
+
+            <Button
+              type="button"
+              variant={dateFilterMode === "range" ? "secondary" : "ghost"}
+              size="icon-sm"
+              className="rounded-full"
+              aria-label="Choose a custom date range"
+              title="Custom date range"
+              onClick={openDateRangeDialog}
+            >
+              <CalendarRange className="size-4" />
+            </Button>
+          </div>
         </div>
       </div>
 
@@ -533,6 +757,154 @@ export default function Transactions() {
           </div>
         )}
       </section>
+
+      <Dialog
+        open={monthPickerOpen}
+        onOpenChange={setMonthPickerOpen}
+      >
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Choose month</DialogTitle>
+          </DialogHeader>
+
+          <div className="flex items-center justify-between">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              className="rounded-full"
+              aria-label="Previous year"
+              onClick={() =>
+                setMonthPickerYear((year) => year - 1)
+              }
+            >
+              <ChevronLeft className="size-4" />
+            </Button>
+
+            <p className="font-semibold">{monthPickerYear}</p>
+
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              className="rounded-full"
+              aria-label="Next year"
+              onClick={() =>
+                setMonthPickerYear((year) => year + 1)
+              }
+            >
+              <ChevronRight className="size-4" />
+            </Button>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2">
+            {MONTH_NAMES.map((monthName, monthIndex) => {
+              const monthValue = `${monthPickerYear}-${String(
+                monthIndex + 1
+              ).padStart(2, "0")}`
+              const selected =
+                dateFilterMode === "month" &&
+                selectedMonth === monthValue
+
+              return (
+                <Button
+                  key={monthName}
+                  type="button"
+                  variant={selected ? "default" : "outline"}
+                  className="rounded-xl"
+                  aria-pressed={selected}
+                  onClick={() => changeSelectedMonth(monthValue)}
+                >
+                  {monthName}
+                </Button>
+              )
+            })}
+          </div>
+
+          <DialogFooter className="sm:justify-between">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={
+                showingCurrentMonth && dateFilterMode === "month"
+              }
+              onClick={() => {
+                resetToCurrentMonth()
+                setMonthPickerOpen(false)
+              }}
+            >
+              Current month
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={rangeDialogOpen}
+        onOpenChange={setRangeDialogOpen}
+      >
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Custom date range</DialogTitle>
+            <p className="text-sm text-muted-foreground">
+              Show transactions between two dates, inclusive.
+            </p>
+          </DialogHeader>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="transactions-start-date">
+                Start date
+              </Label>
+              <Input
+                id="transactions-start-date"
+                type="date"
+                value={draftStartDate}
+                onChange={(event) =>
+                  setDraftStartDate(event.target.value)
+                }
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="transactions-end-date">
+                End date
+              </Label>
+              <Input
+                id="transactions-end-date"
+                type="date"
+                value={draftEndDate}
+                onChange={(event) =>
+                  setDraftEndDate(event.target.value)
+                }
+              />
+            </div>
+          </div>
+
+          {!draftDateRangeValid && (
+            <p className="text-xs text-destructive" role="alert">
+              Choose a start date on or before the end date.
+            </p>
+          )}
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setRangeDialogOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              disabled={!draftDateRangeValid}
+              onClick={applyDateRange}
+            >
+              Apply range
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <TransactionFormDialog
         open={formOpen}
