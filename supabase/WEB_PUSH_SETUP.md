@@ -86,9 +86,13 @@ select cron.schedule(
 );
 ```
 
-Daily reminder times should use five-minute increments. Bill and overdue
-checks run at 09:00 in each account's configured timezone. Delivery
-records prevent repeat notifications when Cron retries.
+Daily reminders fire at the configured time and stay due for 60 minutes,
+so later runs retry a missed or failed one. Bill checks start at 09:00 in
+each account's configured timezone and stay open for the rest of the day.
+A bill reminder is sent once, as soon as the bill is within its reminder
+days of the due date (including bills created closer to the due date than
+that). An overdue alert is sent once per bill. Delivery records prevent
+repeat notifications.
 
 ## 5. Test on iPhone
 

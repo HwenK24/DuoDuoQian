@@ -67,11 +67,40 @@ function dateDifference(from: string, to: string) {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000)
 }
 
+// A reminder stays due for this long after its target time, so a failed or
+// skipped cron run is retried by later runs. notification_deliveries has
+// unique indexes, so it is still sent at most once.
+const CATCH_UP_MINUTES = 60
+const BILL_CHECK_MINUTES = 9 * 60
+
+function withinWindow(currentMinutes: number, targetMinutes: number) {
+  return currentMinutes >= targetMinutes && currentMinutes < targetMinutes + CATCH_UP_MINUTES
+}
+
 function dailyIsDue(currentMinutes: number, configuredTime: string | null) {
   if (!configuredTime) return false
   const [hour, minute] = configuredTime.split(":").map(Number)
-  const target = hour * 60 + minute
-  return currentMinutes >= target && currentMinutes < target + 5
+  return withinWindow(currentMinutes, hour * 60 + minute)
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+// PGRST303 "JWT issued at future": the gateway mints a JWT from the secret key
+// on each request and PostgREST's clock can lag slightly behind. Retrying
+// after a short wait succeeds.
+async function withRetry<T extends { error: unknown }>(run: () => PromiseLike<T>, attempts = 4): Promise<T> {
+  let result = await run()
+  for (let attempt = 1; attempt < attempts && (result.error as { code?: string } | null)?.code === "PGRST303"; attempt += 1) {
+    await sleep(attempt * 1000)
+    result = await run()
+  }
+  return result
+}
+
+function errorMessage(error: unknown) {
+  if (error instanceof Error) return error.message
+  const message = (error as { message?: unknown } | null)?.message
+  return typeof message === "string" ? message : "Unknown error"
 }
 
 Deno.serve(async (request) => {
@@ -90,17 +119,23 @@ Deno.serve(async (request) => {
       required("VAPID_PRIVATE_KEY"),
     )
 
-    const [settingsResult, subscriptionsResult, billsResult] = await Promise.all([
-      supabase.from("notification_settings").select("user_id, daily_reminder_enabled, daily_reminder_time, bill_reminder_enabled, overdue_bill_alert_enabled, timezone"),
-      supabase.from("push_subscriptions").select("id, user_id, endpoint, p256dh, auth"),
-      supabase.from("bills").select("id, user_id, name, due_date, reminder_days").eq("status", "pending"),
+    const [settingsResult, subscriptionsResult, billsResult, sentBillsResult] = await Promise.all([
+      withRetry(() => supabase.from("notification_settings").select("user_id, daily_reminder_enabled, daily_reminder_time, bill_reminder_enabled, overdue_bill_alert_enabled, timezone")),
+      withRetry(() => supabase.from("push_subscriptions").select("id, user_id, endpoint, p256dh, auth")),
+      withRetry(() => supabase.from("bills").select("id, user_id, name, due_date, reminder_days").eq("status", "pending")),
+      withRetry(() => supabase.from("notification_deliveries").select("kind, reference_id").in("kind", ["bill_reminder", "overdue_bill"])),
     ])
-    const queryError = settingsResult.error ?? subscriptionsResult.error ?? billsResult.error
+    const queryError = settingsResult.error ?? subscriptionsResult.error ?? billsResult.error ?? sentBillsResult.error
     if (queryError) throw queryError
 
     const settings = (settingsResult.data ?? []) as Settings[]
     const subscriptions = (subscriptionsResult.data ?? []) as Subscription[]
     const bills = (billsResult.data ?? []) as Bill[]
+    // Bill alerts are sent once per bill, so remember which were already sent.
+    const alreadySent = new Set(
+      ((sentBillsResult.data ?? []) as { kind: string; reference_id: string }[])
+        .map((row) => `${row.kind}:${row.reference_id}`),
+    )
     const now = new Date()
     let sent = 0
     let skipped = 0
@@ -129,23 +164,28 @@ Deno.serve(async (request) => {
       }
 
       const userBills = bills.filter((bill) => bill.user_id === preference.user_id)
-      if (preference.bill_reminder_enabled && clock.minutes >= 540 && clock.minutes < 545) {
+      // Bills are often created only a day before they are due, so the reminder
+      // fires on the first check once a bill is inside its reminder window
+      // (0..reminder_days days left), not only on the exact day.
+      const billChecksDue = clock.minutes >= BILL_CHECK_MINUTES
+      if (preference.bill_reminder_enabled && billChecksDue) {
         for (const bill of userBills) {
-          if (dateDifference(clock.date, bill.due_date) === bill.reminder_days) {
+          const daysLeft = dateDifference(clock.date, bill.due_date)
+          if (daysLeft >= 0 && daysLeft <= bill.reminder_days && !alreadySent.has(`bill_reminder:${bill.id}`)) {
             reminders.push({
               kind: "bill_reminder",
               referenceId: bill.id,
               title: `${bill.name} is coming up`,
-              body: `Due in ${bill.reminder_days} ${bill.reminder_days === 1 ? "day" : "days"}.`,
+              body: daysLeft === 0 ? "Due today." : `Due in ${daysLeft} ${daysLeft === 1 ? "day" : "days"}.`,
               path: "/bills",
             })
           }
         }
       }
 
-      if (preference.overdue_bill_alert_enabled && clock.minutes >= 540 && clock.minutes < 545) {
+      if (preference.overdue_bill_alert_enabled && billChecksDue) {
         for (const bill of userBills) {
-          if (bill.due_date < clock.date) {
+          if (bill.due_date < clock.date && !alreadySent.has(`overdue_bill:${bill.id}`)) {
             reminders.push({
               kind: "overdue_bill",
               referenceId: bill.id,
@@ -158,12 +198,12 @@ Deno.serve(async (request) => {
       }
 
       for (const reminder of reminders) {
-        const { error: reserveError } = await supabase.from("notification_deliveries").insert({
+        const { error: reserveError } = await withRetry(() => supabase.from("notification_deliveries").insert({
           user_id: preference.user_id,
           kind: reminder.kind,
           reference_id: reminder.referenceId,
           delivery_date: clock.date,
-        })
+        }))
         if (reserveError) {
           if (reserveError.code === "23505") skipped += 1
           else console.error("Unable to reserve notification", reserveError)
@@ -196,18 +236,18 @@ Deno.serve(async (request) => {
           } catch (error) {
             const statusCode = (error as { statusCode?: number }).statusCode
             if (statusCode === 404 || statusCode === 410) {
-              await supabase.from("push_subscriptions").delete().eq("id", subscription.id)
+              await withRetry(() => supabase.from("push_subscriptions").delete().eq("id", subscription.id))
             } else console.error("Push delivery failed", error)
           }
         }
 
         if (!delivered) {
-          await supabase.from("notification_deliveries")
+          await withRetry(() => supabase.from("notification_deliveries")
             .delete()
             .eq("user_id", preference.user_id)
             .eq("kind", reminder.kind)
             .eq("reference_id", reminder.referenceId)
-            .eq("delivery_date", clock.date)
+            .eq("delivery_date", clock.date))
         }
       }
     }
@@ -215,6 +255,6 @@ Deno.serve(async (request) => {
     return Response.json({ ok: true, sent, skipped })
   } catch (error) {
     console.error(error)
-    return Response.json({ error: error instanceof Error ? error.message : "Unknown error" }, { status: 500 })
+    return Response.json({ error: errorMessage(error) }, { status: 500 })
   }
 })

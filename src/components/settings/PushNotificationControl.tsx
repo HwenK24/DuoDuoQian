@@ -6,8 +6,12 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 
 function applicationServerKey(value: string) {
-  const padding = "=".repeat((4 - value.length % 4) % 4)
-  const base64 = (value + padding).replaceAll("-", "+").replaceAll("_", "/")
+  const normalized = value.trim().replaceAll(/\s/g, "")
+  if (!/^[A-Za-z0-9_-]+$/.test(normalized)) {
+    throw new Error("The push public key is invalid. Check the deployment environment variable.")
+  }
+  const padding = "=".repeat((4 - normalized.length % 4) % 4)
+  const base64 = (normalized + padding).replaceAll("-", "+").replaceAll("_", "/")
   const raw = atob(base64)
   return Uint8Array.from(raw, (character) => character.charCodeAt(0))
 }
