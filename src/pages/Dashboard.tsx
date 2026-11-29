@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { Link } from "react-router-dom"
-import { ArrowDownRight, ArrowUpRight, CalendarDays, Check, ChevronLeft, ChevronRight, PiggyBank, Plus, SlidersHorizontal, Wallet, X } from "lucide-react"
+import { ArrowDownRight, ArrowUpRight, CalendarDays, Check, ChevronLeft, ChevronRight, Eye, EyeOff, PiggyBank, Plus, SlidersHorizontal, Wallet, X } from "lucide-react"
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
 
 import { supabase } from "@/lib/supabase"
@@ -31,8 +31,19 @@ function formatCompactMoney(value: number) {
   return new Intl.NumberFormat("en-MY", { notation: "compact", maximumFractionDigits: 1 }).format(value)
 }
 
+const HIDE_AMOUNTS_KEY = "duoduoqian:hide-amounts"
+
+function readHideAmounts() {
+  try {
+    return localStorage.getItem(HIDE_AMOUNTS_KEY) === "1"
+  } catch {
+    return false
+  }
+}
+
 export default function Dashboard() {
   const now = new Date()
+  const [amountsHidden, setAmountsHidden] = useState(readHideAmounts)
   const [selectedMonth, setSelectedMonth] = useState(() => new Date(now.getFullYear(), now.getMonth(), 1))
   const [transactions, setTransactions] = useState<TransactionWithCategory[]>([])
   const [recurring, setRecurring] = useState<RecurringTransaction[]>([])
@@ -135,6 +146,22 @@ export default function Dashboard() {
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`
   const attentionBills = bills.filter((bill) => bill.status === "pending").slice(0, 3)
 
+  function toggleAmountsHidden() {
+    setAmountsHidden((hidden) => {
+      try {
+        localStorage.setItem(HIDE_AMOUNTS_KEY, hidden ? "0" : "1")
+      } catch {
+        // Storage can be unavailable (private mode); the toggle still works for this visit.
+      }
+      return !hidden
+    })
+  }
+
+  function displayMoney(value: number) {
+    if (loading) return "—"
+    return amountsHidden ? "RM •••••••" : formatMoney(value)
+  }
+
   function toggleCategory(id: string) {
     setSelectedCategoryIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id])
   }
@@ -161,10 +188,10 @@ export default function Dashboard() {
       {error && <div className="rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</div>}
 
       <Card className="rounded-3xl border-border shadow-sm"><CardContent className="p-6">
-        <div className="flex items-start justify-between gap-4"><div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">Monthly Remaining</p><p className="mt-3 text-4xl font-semibold tracking-tight">{loading ? "—" : formatMoney(remaining)}</p><p className="mt-1 text-sm text-muted-foreground">Expected after this month&apos;s expenses</p></div><div className="flex size-11 items-center justify-center rounded-2xl bg-accent text-accent-foreground"><Wallet className="size-5" /></div></div>
+        <div className="flex items-start justify-between gap-4"><div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">Monthly Remaining</p><p className="mt-3 text-4xl font-semibold tracking-tight">{displayMoney(remaining)}</p><p className="mt-1 text-sm text-muted-foreground">Expected after this month&apos;s expenses</p></div><div className="flex items-center gap-2"><Button type="button" variant="ghost" size="icon" className="rounded-full text-muted-foreground" aria-label={amountsHidden ? "Show amounts" : "Hide amounts"} aria-pressed={amountsHidden} onClick={toggleAmountsHidden}>{amountsHidden ? <EyeOff className="size-5" /> : <Eye className="size-5" />}</Button><div className="flex size-11 items-center justify-center rounded-2xl bg-accent text-accent-foreground"><Wallet className="size-5" /></div></div></div>
         <div className="mt-6 grid grid-cols-2 gap-3">
-          <div className="rounded-2xl bg-muted p-4"><div className="flex items-center gap-2 text-muted-foreground"><ArrowUpRight className="size-4" /><span className="text-xs">Expected income</span></div><p className="mt-2 text-lg font-semibold">{loading ? "—" : formatMoney(expectedIncome)}</p></div>
-          <div className="rounded-2xl bg-muted p-4"><div className="flex items-center gap-2 text-muted-foreground"><ArrowDownRight className="size-4" /><span className="text-xs">Expected / recorded expenses</span></div><p className="mt-2 text-lg font-semibold">{loading ? "—" : formatMoney(expenses)}</p></div>
+          <div className="rounded-2xl bg-muted p-4"><div className="flex items-center gap-2 text-muted-foreground"><ArrowUpRight className="size-4" /><span className="text-xs">Expected income</span></div><p className="mt-2 text-lg font-semibold">{displayMoney(expectedIncome)}</p></div>
+          <div className="rounded-2xl bg-muted p-4"><div className="flex items-center gap-2 text-muted-foreground"><ArrowDownRight className="size-4" /><span className="text-xs">Expected / recorded expenses</span></div><p className="mt-2 text-lg font-semibold">{displayMoney(expenses)}</p></div>
         </div>
       </CardContent></Card>
 
